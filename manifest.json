@@ -1,0 +1,19 @@
+{
+  "name": "正念理疗工作室 · PT Studio",
+  "short_name": "正念理疗",
+  "description": "移动端物理治疗跟练助手：5大康复模块、金字塔计时、正念冥想音景与体感打卡。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F4EF",
+  "theme_color": "#F6F4EF",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='128' fill='%234A6B5D'/%3E%3Ccircle cx='256' cy='256' r='132' fill='none' stroke='%23F6F4EF' stroke-width='28'/%3E%3Ccircle cx='256' cy='256' r='48' fill='%23F6F4EF'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

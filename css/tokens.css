@@ -1,0 +1,40 @@
+:root {
+  /* 色板：低刺激正念理疗风格 */
+  --color-oat: #F6F4EF;
+  --color-oat-dark: #EAE6DC;
+  --color-surface: #FFFFFF;
+
+  --color-sage: #4A6B5D;
+  --color-sage-dark: #365146;
+  --color-sage-light: #E8EFEA;
+
+  --color-mist: #5D8290;
+  --color-mist-light: #EAF1F4;
+
+  --color-amber: #C48A3A;
+  --color-amber-light: #FDF6EA;
+
+  --color-terra: #C4533D;
+  --color-terra-light: #FDF1EE;
+
+  --color-ink: #2C332F;
+  --color-ink-muted: #66706A;
+  --color-rest-ring: #9BA8A2;
+
+  /* 字体 */
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* 圆角与阴影 */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-full: 9999px;
+
+  --shadow-soft: 0 8px 28px -8px rgba(44, 51, 47, 0.07);
+  --shadow-float: 0 12px 32px -6px rgba(74, 107, 93, 0.22);
+  --shadow-modal: 0 24px 60px -12px rgba(44, 51, 47, 0.25);
+
+  /* 动效曲线 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-breath: cubic-bezier(0.37, 0, 0.63, 1);
+}
