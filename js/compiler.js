@@ -15,16 +15,19 @@ export function buildExerciseSteps(ex) {
   const p = ex.params;
 
   // 起始准备 5 秒
+  const firstSideLabel = ex.sideLabels?.[0] || '左侧';
+  const hasSides = ex.type.includes('bilateral') || ex.type === 'tempo_asymmetric';
   steps.push({
     phase: 'prep',
-    label: '准备体位',
+    label: hasSides ? `准备体位 · ${firstSideLabel}` : '准备体位',
     sub: '调整好呼吸与中立位，即将开始',
     duration: 5,
-    side: ex.type.includes('bilateral') || ex.type === 'tempo_asymmetric' ? 'left' : null,
+    side: hasSides ? 'left' : null,
+    sideLabel: hasSides ? firstSideLabel : null,
     setInfo: '准备阶段',
     repInfo: ex.name,
     sound: 'relax',
-    voice: `准备开始，${ex.name}`,
+    voice: hasSides ? `准备开始，${ex.name}，先做${firstSideLabel}` : `准备开始，${ex.name}`,
     isBreath: false,
   });
 
@@ -119,67 +122,144 @@ export function buildExerciseSteps(ex) {
     });
   } else if (ex.type === 'pyramid_bilateral') {
     const pyr = parsePyramid(p.pyramid);
-    pyr.forEach((repsInSet, sIdx) => {
-      ['left', 'right'].forEach((side, sideIdx) => {
-        const sideText = side === 'left' ? '左侧' : '右侧';
+    const [leftLabel, rightLabel] = ex.sideLabels || ['左侧', '右侧'];
+
+    if (ex.sideOrder === 'sequential') {
+      // 先完整做完一侧（如左腿屈膝 6-4-2），再做另一侧（右腿屈膝 6-4-2）
+      [
+        { side: 'left', sideText: leftLabel },
+        { side: 'right', sideText: rightLabel },
+      ].forEach(({ side, sideText }, sideIdx) => {
         if (sideIdx === 1) {
           steps.push({
             phase: 'switch_side',
-            label: '换边 · 准备右侧',
-            sub: '平稳切换体位，保持躯干平直',
-            duration: 5,
+            label: `换侧休息 · 准备${sideText}`,
+            sub: `${leftLabel} ${p.pyramid} 已完成，彻底放松并切换为${sideText}`,
+            duration: p.restSec,
             side: 'right',
-            setInfo: `金字塔 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
-            repInfo: '切换至右侧',
+            sideLabel: rightLabel,
+            setInfo: `切换至${sideText}`,
+            repInfo: `即将开始 ${p.pyramid}`,
             sound: 'switch',
-            voice: '换右侧准备',
+            voice: `${leftLabel}已完成，休息并换${sideText}`,
             isBreath: false,
           });
         }
-        for (let r = 1; r <= repsInSet; r++) {
-          steps.push({
-            phase: 'hold',
-            label: `${sideText}保持 · 中轴稳定`,
-            sub: ex.id === 'ex_birddog' ? '后伸腿绝不超过臀线' : '保持躯干平直不塌陷',
-            duration: p.holdSec,
-            side,
-            setInfo: `金字塔 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
-            repInfo: `${sideText} · 第 ${r} / ${repsInSet} 次`,
-            sound: 'hold',
-            voice: r === 1 ? `${sideText}开始，保持${p.holdSec}秒` : '保持',
-            isBreath: false,
-          });
-          if (r < repsInSet) {
+        pyr.forEach((repsInSet, sIdx) => {
+          for (let r = 1; r <= repsInSet; r++) {
             steps.push({
-              phase: 'rep_relax',
-              label: '次间放松回气',
-              sub: '短暂放松，准备下一次',
-              duration: p.repRelaxSec,
+              phase: 'hold',
+              label: `${sideText}保持 · 核心中轴稳定`,
+              sub: '保持腰椎中立，均匀浅呼吸',
+              duration: p.holdSec,
               side,
-              setInfo: `金字塔 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
-              repInfo: `${sideText} · 准备第 ${r + 1} 次`,
-              sound: 'relax',
-              voice: '放松',
+              sideLabel: sideText,
+              setInfo: `${sideText} · 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
+              repInfo: `第 ${r} / ${repsInSet} 次`,
+              sound: 'hold',
+              voice: r === 1 ? `${sideText}第${sIdx + 1}组开始，保持${p.holdSec}秒` : '保持',
+              isBreath: false,
+            });
+            if (r < repsInSet) {
+              steps.push({
+                phase: 'rep_relax',
+                label: '次间放松回气',
+                sub: '短暂彻底卸载张力',
+                duration: p.repRelaxSec,
+                side,
+                sideLabel: sideText,
+                setInfo: `${sideText} · 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
+                repInfo: `准备第 ${r + 1} 次`,
+                sound: 'relax',
+                voice: '放松',
+                isBreath: false,
+              });
+            }
+          }
+          if (sIdx < pyr.length - 1) {
+            steps.push({
+              phase: 'rest',
+              label: '组间彻底放松回气',
+              sub: '完全放松核心，平稳呼吸',
+              duration: p.restSec,
+              side,
+              sideLabel: sideText,
+              setInfo: `${sideText} 已完成 ${repsInSet} 次组`,
+              repInfo: `下一组：${sideText} ${pyr[sIdx + 1]} 次`,
+              sound: 'rest',
+              voice: '组间休息，彻底放松回气',
               isBreath: false,
             });
           }
+        });
+      });
+    } else {
+      // 交替双侧金字塔（如屈膝侧桥、鸟狗式：左6右6 休30s -> 左4右4 休30s -> 左2右2）
+      pyr.forEach((repsInSet, sIdx) => {
+        ['left', 'right'].forEach((side, sideIdx) => {
+          const sideText = side === 'left' ? leftLabel : rightLabel;
+          if (sideIdx === 1) {
+            steps.push({
+              phase: 'switch_side',
+              label: `换边 · 准备${rightLabel}`,
+              sub: '平稳切换体位，保持躯干平直',
+              duration: 5,
+              side: 'right',
+              sideLabel: rightLabel,
+              setInfo: `金字塔 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
+              repInfo: `切换至${rightLabel}`,
+              sound: 'switch',
+              voice: `换${rightLabel}准备`,
+              isBreath: false,
+            });
+          }
+          for (let r = 1; r <= repsInSet; r++) {
+            steps.push({
+              phase: 'hold',
+              label: `${sideText}保持 · 中轴稳定`,
+              sub: ex.id === 'ex_birddog' ? '后伸腿绝不超过臀线' : '保持躯干平直不塌陷',
+              duration: p.holdSec,
+              side,
+              sideLabel: sideText,
+              setInfo: `金字塔 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
+              repInfo: `${sideText} · 第 ${r} / ${repsInSet} 次`,
+              sound: 'hold',
+              voice: r === 1 ? `${sideText}开始，保持${p.holdSec}秒` : '保持',
+              isBreath: false,
+            });
+            if (r < repsInSet) {
+              steps.push({
+                phase: 'rep_relax',
+                label: '次间放松回气',
+                sub: '短暂放松，准备下一次',
+                duration: p.repRelaxSec,
+                side,
+                sideLabel: sideText,
+                setInfo: `金字塔 第 ${sIdx + 1}/${pyr.length} 组 (${repsInSet}次)`,
+                repInfo: `${sideText} · 准备第 ${r + 1} 次`,
+                sound: 'relax',
+                voice: '放松',
+                isBreath: false,
+              });
+            }
+          }
+        });
+        if (sIdx < pyr.length - 1) {
+          steps.push({
+            phase: 'rest',
+            label: '组间彻底放松回气',
+            sub: '双侧均已完成，彻底放松',
+            duration: p.restSec,
+            side: null,
+            setInfo: `已完成 ${repsInSet} 次双侧组`,
+            repInfo: `下一组：每侧 ${pyr[sIdx + 1]} 次`,
+            sound: 'rest',
+            voice: '组间休息，彻底放松',
+            isBreath: false,
+          });
         }
       });
-      if (sIdx < pyr.length - 1) {
-        steps.push({
-          phase: 'rest',
-          label: '组间彻底放松回气',
-          sub: '双侧均已完成，彻底放松',
-          duration: p.restSec,
-          side: null,
-          setInfo: `已完成 ${repsInSet} 次双侧组`,
-          repInfo: `下一组：每侧 ${pyr[sIdx + 1]} 次`,
-          sound: 'rest',
-          voice: '组间休息，彻底放松',
-          isBreath: false,
-        });
-      }
-    });
+    }
   } else if (ex.type === 'tempo_bilateral') {
     const labels = ex.tempoLabels || ['动作去程', '终点停顿', '缓慢回位'];
     for (let s = 1; s <= p.sets; s++) {
@@ -486,7 +566,12 @@ export function getExerciseSummaryText(ex) {
   const p = ex.params;
   if (ex.type === 'breath') return `${p.sets}组 × ${p.reps}次 · 吸${p.inhaleSec}s/呼${p.exhaleSec}s`;
   if (ex.type === 'pyramid') return `金字塔 ${p.pyramid} · 保持${p.holdSec}s · 休${p.restSec}s`;
-  if (ex.type === 'pyramid_bilateral') return `每侧 ${p.pyramid} · 保持${p.holdSec}s · 休${p.restSec}s`;
+  if (ex.type === 'pyramid_bilateral') {
+    if (ex.sideOrder === 'sequential' && ex.sideLabels) {
+      return `${ex.sideLabels[0]} ${p.pyramid} + ${ex.sideLabels[1]} ${p.pyramid} · 保持${p.holdSec}s · 休${p.restSec}s`;
+    }
+    return `每侧 ${p.pyramid} · 保持${p.holdSec}s · 休${p.restSec}s`;
+  }
   if (ex.type === 'tempo_bilateral') {
     const leftNote = p.leftOutSec && p.leftOutSec !== p.outSec ? ` · 左慢放${p.leftOutSec}s` : '';
     return `左右各${p.sets}组 × ${p.reps}次 · 停${p.holdSec}s${leftNote}`;

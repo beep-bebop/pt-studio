@@ -107,8 +107,9 @@ export class WorkoutPlayer {
 
     const sideBadge = document.getElementById('player-side-badge');
     if (step.side) {
+      const label = step.sideLabel || (step.side === 'left' ? '左侧' : '右侧');
       sideBadge.classList.remove('is-hidden');
-      sideBadge.textContent = step.side === 'left' ? '◀ 左侧' : '右侧 ▶';
+      sideBadge.textContent = step.side === 'left' ? `◀ ${label}` : `${label} ▶`;
     } else {
       sideBadge.classList.add('is-hidden');
     }
@@ -215,14 +216,16 @@ export class WorkoutPlayer {
       const ratio = this.stepTotalMs > 0 ? this.remainingMs / this.stepTotalMs : 0;
       this._updateTimerDisplay(displaySec, ratio);
 
+      const currentStep = this.steps[this.stepIndex];
       if (
+        currentStep &&
         displaySec !== this.lastDisplayedSec &&
         displaySec >= 1 &&
         displaySec <= 3 &&
-        this.stepTotalMs >= 6000 &&
+        this.stepTotalMs >= 5000 &&
         state.config.audio.countdownBeepOn
       ) {
-        AudioEngine.playCue('pip');
+        AudioEngine.playCountdownPip(currentStep.phase, displaySec);
       }
       this.lastDisplayedSec = displaySec;
 

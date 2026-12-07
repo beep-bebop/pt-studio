@@ -170,53 +170,100 @@ export const AudioEngine = {
   },
 
   /**
-   * 谐波颂钵提示音（主频 + 温和泛音，避免刺耳蜂鸣）
+   * 区分不同阶段的谐波颂钵提示音与音乐动机（免盯屏即可听声辨阶段）
+   * - hold: 上行双音（开始发力保持）
+   * - relax: 下行双音（次间放松回气）
+   * - rest: 深沉下行三音（组间彻底休息）
+   * - switch: 清脆高音双响（准备换边/换腿）
+   * - complete: 温暖大三和弦琶音（动作完成）
+   * - inhale / exhale: 柔和呼吸钵音
    */
   playCue(type) {
     if (!state.config.audio.chimeOn) return;
     try {
       this.init();
       const now = this.ctx.currentTime;
-      const presets = {
-        inhale: { freq: 396, dur: 1.0, vol: 0.13 },
-        exhale: { freq: 297, dur: 1.2, vol: 0.13 },
-        hold: { freq: 528, dur: 0.9, vol: 0.14 },
-        relax: { freq: 330, dur: 0.55, vol: 0.11 },
-        rest: { freq: 264, dur: 1.1, vol: 0.13 },
-        switch: { freq: 594, dur: 0.75, vol: 0.14 },
-        complete: { freq: 528, dur: 1.9, vol: 0.16 },
-        pip: { freq: 440, dur: 0.14, vol: 0.06 },
+
+      const motifs = {
+        inhale: [{ freq: 396, delay: 0, dur: 1.0, vol: 0.12, harmonic: true }],
+        exhale: [{ freq: 297, delay: 0, dur: 1.25, vol: 0.12, harmonic: true }],
+        hold: [
+          { freq: 396, delay: 0, dur: 0.35, vol: 0.12, harmonic: true },
+          { freq: 528, delay: 0.13, dur: 0.85, vol: 0.15, harmonic: true },
+        ],
+        relax: [
+          { freq: 440, delay: 0, dur: 0.32, vol: 0.11, harmonic: false },
+          { freq: 330, delay: 0.14, dur: 0.55, vol: 0.11, harmonic: true },
+        ],
+        rest: [
+          { freq: 396, delay: 0, dur: 0.35, vol: 0.11, harmonic: false },
+          { freq: 330, delay: 0.16, dur: 0.4, vol: 0.11, harmonic: false },
+          { freq: 264, delay: 0.32, dur: 1.1, vol: 0.14, harmonic: true },
+        ],
+        switch: [
+          { freq: 528, delay: 0, dur: 0.25, vol: 0.13, harmonic: false },
+          { freq: 660, delay: 0.15, dur: 0.65, vol: 0.14, harmonic: true },
+        ],
+        complete: [
+          { freq: 396, delay: 0, dur: 0.5, vol: 0.12, harmonic: false },
+          { freq: 495, delay: 0.14, dur: 0.6, vol: 0.13, harmonic: false },
+          { freq: 594, delay: 0.28, dur: 0.7, vol: 0.14, harmonic: false },
+          { freq: 792, delay: 0.42, dur: 1.4, vol: 0.15, harmonic: true },
+        ],
       };
-      const cfg = presets[type] || presets.hold;
 
-      // 主音
-      const osc1 = this.ctx.createOscillator();
-      const g1 = this.ctx.createGain();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(cfg.freq, now);
-      g1.gain.setValueAtTime(0.001, now);
-      g1.gain.exponentialRampToValueAtTime(cfg.vol, now + 0.025);
-      g1.gain.exponentialRampToValueAtTime(0.0001, now + cfg.dur);
-      osc1.connect(g1);
-      g1.connect(this.ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + cfg.dur + 0.04);
-
-      // 柔和泛音（非倒数滴声）
-      if (type !== 'pip') {
-        const osc2 = this.ctx.createOscillator();
-        const g2 = this.ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(cfg.freq * 1.5, now);
-        g2.gain.setValueAtTime(0.001, now);
-        g2.gain.exponentialRampToValueAtTime(cfg.vol * 0.28, now + 0.03);
-        g2.gain.exponentialRampToValueAtTime(0.0001, now + cfg.dur * 0.7);
-        osc2.connect(g2);
-        g2.connect(this.ctx.destination);
-        osc2.start(now);
-        osc2.stop(now + cfg.dur * 0.75);
-      }
+      const notes = motifs[type] || motifs.hold;
+      notes.forEach((n) => this._playTone(now + n.delay, n.freq, n.dur, n.vol, n.harmonic));
     } catch (_) {}
+  },
+
+  /**
+   * 阶段结束前 3-2-1 倒数音（按阶段类型区分音高走向，免盯屏即可分辨）
+   * - 发力保持即将结束 (hold / move_hold): 下行音阶 528 -> 440 -> 396Hz，暗示即将放松
+   * - 休息/准备/换边即将结束 (rest / prep / switch_side): 上行音阶 330 -> 396 -> 495Hz，暗示准备发力
+   * - 呼吸阶段 (inhale / exhale): 不插播滴声，保持正念呼吸沉浸感
+   */
+  playCountdownPip(phase, secLeft) {
+    if (!state.config.audio.chimeOn) return;
+    if (phase === 'inhale' || phase === 'exhale') return;
+    try {
+      this.init();
+      const now = this.ctx.currentTime;
+      const isWorkEnding = phase === 'hold' || phase === 'move_hold';
+      const workScale = { 3: 528, 2: 440, 1: 396 };
+      const readyScale = { 3: 330, 2: 396, 1: 495 };
+      const freq = isWorkEnding ? workScale[secLeft] : readyScale[secLeft];
+      if (!freq) return;
+      this._playTone(now, freq, secLeft === 1 ? 0.24 : 0.14, secLeft === 1 ? 0.095 : 0.065, false);
+    } catch (_) {}
+  },
+
+  _playTone(startTime, freq, dur, vol, withHarmonic) {
+    const osc1 = this.ctx.createOscillator();
+    const g1 = this.ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, startTime);
+    g1.gain.setValueAtTime(0.001, startTime);
+    g1.gain.exponentialRampToValueAtTime(vol, startTime + 0.02);
+    g1.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    osc1.connect(g1);
+    g1.connect(this.ctx.destination);
+    osc1.start(startTime);
+    osc1.stop(startTime + dur + 0.03);
+
+    if (withHarmonic) {
+      const osc2 = this.ctx.createOscillator();
+      const g2 = this.ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * 1.5, startTime);
+      g2.gain.setValueAtTime(0.001, startTime);
+      g2.gain.exponentialRampToValueAtTime(vol * 0.26, startTime + 0.025);
+      g2.gain.exponentialRampToValueAtTime(0.0001, startTime + dur * 0.7);
+      osc2.connect(g2);
+      g2.connect(this.ctx.destination);
+      osc2.start(startTime);
+      osc2.stop(startTime + dur * 0.75);
+    }
   },
 
   haptic(pattern = 25) {
